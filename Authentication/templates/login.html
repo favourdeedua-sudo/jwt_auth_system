@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Login</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="/static/accounts/css/styles.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Login</h1>
+    <form id="login-form">
+      <input name="username" placeholder="Username" required />
+      <input name="password" type="password" placeholder="Password" required />
+      <button type="submit">Login</button>
+    </form>
+    <p class="muted">No account? <a href="/api/auth/ui/register/">Register</a></p>
+    <div id="message" class="message"></div>
+  </main>
+
+<script>
+const form = document.getElementById('login-form');
+const message = document.getElementById('message');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  message.textContent = '';
+  const data = Object.fromEntries(new FormData(form));
+  try {
+    const res = await fetch('/api/token/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      message.textContent = (json.detail || JSON.stringify(json));
+      message.classList.add('error');
+      return;
+    }
+    // store tokens in localStorage (simple approach)
+    localStorage.setItem('access', json.access);
+    localStorage.setItem('refresh', json.refresh);
+    window.location.href = '/api/auth/ui/dashboard/';
+  } catch (err) {
+    message.textContent = 'Network error';
+    message.classList.add('error');
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="/static/accounts/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container">
+      <h2>MyApp</h2>
+      <nav>
+        <button id="logout-btn" class="btn-ghost">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container card" id="main">
+    <h1>Dashboard</h1>
+    <div id="content">Loading...</div>
+    <div id="message" class="message"></div>
+  </main>
+
+<script>
+const content = document.getElementById('content');
+const message = document.getElementById('message');
+const logoutBtn = document.getElementById('logout-btn');
+
+function logout() {
+  localStorage.removeItem('access');
+  localStorage.removeItem('refresh');
+  window.location.href = '/api/auth/ui/login/';
+}
+logoutBtn.addEventListener('click', logout);
+
+async function fetchWithRefresh(url, opts = {}) {
+  const access = localStorage.getItem('access');
+  const refresh = localStorage.getItem('refresh');
+  if (!access) {
+    window.location.href = '/api/auth/ui/login/';
+    return;
+  }
+  opts.headers = { ...(opts.headers || {}), 'Authorization': 'Bearer ' + access };
+  let res = await fetch(url, opts);
+  if (res.status === 401 && refresh) {
+    // try to refresh token
+    const r = await fetch('/api/token/refresh/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh }),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      localStorage.setItem('access', j.access);
+      // retry original request
+      opts.headers['Authorization'] = 'Bearer ' + j.access;
+      res = await fetch(url, opts);
+    } else {
+      // refresh failed -> logout
+      logout();
+      return;
+    }
+  }
+  return res;
+}
+
+(async function load() {
+  message.textContent = '';
+  try {
+    // fetch profile or dashboard-data
+    const res = await fetchWithRefresh('/api/auth/profile/');
+    if (!res) return; // redirected or logged out
+    const json = await res.json();
+    if (!res.ok) {
+      message.textContent = (`${json.detail || JSON.stringify(json)}`);
+      message.classList.add('error');
+      return;
+    }
+    content.innerHTML = `
+      <p><strong>Welcome, ${json.username}!</strong></p>
+      <p>Email: ${json.email || '—'}</p>
+      <p>First name: ${json.first_name || '—'}</p>
+      <p>Last name: ${json.last_name || '—'}</p>
+    `;
+  } catch (err) {
+    message.textContent = 'Network error';
+    message.classList.add('error');
+  }
+})();
+</script>
+</body>
+</html>
